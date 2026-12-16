@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Snowbound</title>
+<meta name="description" content="Walk a snowed-in Michigan Tech campus at 1:1. Throw snowballs, build snow statues, slide the broomball rinks and jump off the ME-EM. Unofficial fan project.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #10151f;
+    --paper: rgba(246, 248, 252, 0.9);
+    --gold: #ffcd00;
+    --r: 14px;
+    --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe7f0; color: var(--ink); font-family: Archivo, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: var(--ink); cursor: pointer; }
+  .card { background: var(--paper); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border-radius: var(--r); box-shadow: 0 10px 40px rgba(16, 21, 31, 0.18), inset 0 0 0 1px rgba(255,255,255,0.6); }
+  .dim { opacity: 0.62; } .faint { opacity: 0.42; }
+
+  /* loading */
+  #loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: linear-gradient(180deg, #c9d6e6 0%, #eef2f8 70%, #f6f8fc 100%); transition: opacity .8s ease; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .box { width: min(420px, calc(100vw - 32px)); }
+  #loading h1 { font-weight: 900; font-size: 44px; letter-spacing: -0.02em; margin: 0 0 2px; }
+  #loading .track { height: 8px; background: rgba(16,21,31,0.1); border-radius: 8px; overflow: hidden; margin: 22px 0 10px; }
+  #bar { height: 100%; width: 0; background: var(--ink); border-radius: 8px; transition: width .25s ease; }
+  #load-msg { font-size: 14px; font-weight: 600; }
+  #load-slow, #load-err { display: none; margin-top: 10px; font-size: 14px; line-height: 1.4; }
+  #load-slow.show, #load-err.show { display: block; }
+  #load-err { font-weight: 700; }
+
+  /* title */
+  #title { position: fixed; left: calc(24px + var(--safe-l)); bottom: calc(24px + var(--safe-b)); z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 26px 26px 20px; display: none; }
+  body[data-state="title"] #title { display: block; }
+  #title .kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  #title .kicker i { width: 10px; height: 10px; background: var(--gold); border-radius: 2px; display: inline-block; box-shadow: 0 0 0 2px var(--ink); }
+  #title h1 { font-size: 56px; line-height: 0.92; font-weight: 900; letter-spacing: -0.035em; margin: 12px 0 8px; }
+  #title p { margin: 0 0 20px; font-size: 15px; line-height: 1.4; }
+  .menu { display: grid; gap: 8px; }
+  .menu button { text-align: left; padding: 13px 16px; border-radius: 10px; border: 0; background: rgba(16,21,31,0.06); font-weight: 800; font-size: 16px; display: flex; justify-content: space-between; align-items: center; transition: background .15s, transform .15s; }
+  .menu button:hover, .menu button:focus-visible { background: var(--ink); color: #f6f8fc; outline: none; }
+  .menu button.primary { background: var(--gold); }
+  .menu button.primary:hover { background: var(--ink); }
+  .menu button span { opacity: 0.55; font-weight: 600; font-size: 13px; }
+  #title .credit { margin-top: 14px; font-size: 11px; line-height: 1.45; }
+  #title-fade { position: fixed; inset: 0; background: #f6f8fc; pointer-events: none; opacity: 0; z-index: 5; display: none; }
+  body[data-state="title"] #title-fade { display: block; }
+
+  /* panels */
+  .panel { position: fixed; z-index: 30; right: calc(24px + var(--safe-r)); top: 50%; transform: translateY(-50%); width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 22px; display: none; }
+  .panel.show { display: block; }
+  .panel h2 { margin: 0 0 14px; font-size: 22px; font-weight: 900; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; }
+  .panel h2 button { border: 0; background: rgba(16,21,31,0.07); border-radius: 8px; padding: 6px 10px; font-weight: 800; font-size: 13px; }
+  .field { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(16,21,31,0.08); font-weight: 700; font-size: 14px; }
+  .field small { grid-column: 1 / -1; font-weight: 500; opacity: 0.6; font-size: 12px; }
+  .field input[type=range] { width: 150px; accent-color: var(--ink); }
+  .field select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(16,21,31,0.2); background: #fff; color: var(--ink); }
+  .field input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ink); }
+  #custom-rows .row { padding: 10px 0; border-top: 1px solid rgba(16,21,31,0.08); font-weight: 700; font-size: 14px; }
+  #custom-rows .sw { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #custom-rows .sw button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--c); box-shadow: inset 0 0 0 1px rgba(16,21,31,0.25); }
+  #custom-rows .sw button.on { box-shadow: 0 0 0 3px #f6f8fc, 0 0 0 5px var(--ink); }
+  body[data-state="paused"] #pause { display: block; }
+  #pause { position: fixed; z-index: 25; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 32px)); padding: 22px; display: none; }
+  #pause h2 { margin: 0 0 14px; font-size: 26px; font-weight: 900; }
+
+  /* HUD */
+  .hud { display: none; }
+  body[data-state="play"] .hud { display: block; }
+  #minimap-wrap { position: fixed; z-index: 10; right: calc(16px + var(--safe-r)); top: calc(16px + var(--safe-t)); width: 168px; text-align: center; }
+  #minimap { width: 168px; height: 168px; border-radius: 50%; display: block; box-shadow: 0 6px 24px rgba(16,21,31,0.25), 0 0 0 3px rgba(246,248,252,0.95), 0 0 0 4px rgba(16,21,31,0.2); }
+  #place { margin-top: 8px; display: inline-block; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; padding: 6px 12px; font-weight: 800; font-size: 13px; }
+  #counters { position: fixed; z-index: 10; left: calc(16px + var(--safe-l)); top: calc(16px + var(--safe-t)); padding: 10px 14px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; font-size: 13px; font-weight: 700; }
+  #counters b { font-weight: 900; text-align: right; font-variant-numeric: tabular-nums; }
+  #me { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(16,21,31,0.12); }
+  #me b { font-weight: 900; }
+  #me.off b { opacity: 0.5; }
+  #me-count { flex-basis: 100%; font-size: 11px; }
+  #nametags .nametag { position: fixed; left: 0; top: 0; z-index: 7; padding: 3px 8px; border-radius: 8px; background: rgba(16,21,31,0.62); color: #fff; font-weight: 800; font-size: 12px; pointer-events: none; white-space: nowrap; }
+  #crosshair { position: fixed; z-index: 9; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #f6f8fc; box-shadow: 0 0 0 1.5px rgba(16,21,31,0.7); pointer-events: none; }
+  #banner { position: fixed; z-index: 12; left: 50%; top: 16%; transform: translate(-50%, -10px); text-align: center; opacity: 0; pointer-events: none; transition: opacity .5s, transform .5s; padding: 14px 26px; max-width: calc(100vw - 32px); }
+  #banner.show { opacity: 1; transform: translate(-50%, 0); }
+  #banner .t { font-size: 30px; font-weight: 900; letter-spacing: -0.02em; }
+  #banner .s { font-size: 14px; font-weight: 600; opacity: 0.62; margin-top: 2px; }
+  #banner .s:empty { display: none; }
+  #prompt, #toast { position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); padding: 9px 16px; font-weight: 800; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+  #prompt { bottom: calc(120px + var(--safe-b)); }
+  #toast { top: calc(28% + 40px); }
+  #prompt.show, #toast.show { opacity: 1; }
+  #help { position: fixed; z-index: 13; left: calc(16px + var(--safe-l)); bottom: calc(16px + var(--safe-b)); padding: 14px 16px; font-size: 13px; line-height: 1.7; display: none; }
+  #help.show { display: block; }
+  #help kbd { font: inherit; font-weight: 900; background: rgba(16,21,31,0.08); border-radius: 5px; padding: 1px 6px; margin-right: 4px; }
+  #help .x { opacity: 0.5; font-size: 12px; margin-top: 4px; }
+  #palette-wrap { position: fixed; z-index: 11; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translateX(-50%); display: none; padding: 8px; max-width: calc(100vw - 32px); }
+  #palette-wrap.show { display: block; }
+  #palette { display: flex; gap: 6px; overflow-x: auto; }
+  #palette button { border: 0; background: rgba(16,21,31,0.06); border-radius: 8px; padding: 8px 10px; font-weight: 700; font-size: 12px; white-space: nowrap; }
+  #palette button b { margin-right: 6px; opacity: 0.5; }
+  #palette button.on { background: var(--gold); }
+  #palette-wrap .tip { font-size: 11px; font-weight: 600; opacity: 0.6; text-align: center; margin-top: 6px; }
+  #fullmap { position: fixed; z-index: 28; inset: 0; display: none; place-items: center; background: rgba(16,21,31,0.35); }
+  #fullmap.show { display: grid; }
+  #fullmap .card { padding: 10px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); }
+  #fullmap canvas { display: block; max-width: calc(100vw - 52px); max-height: calc(100vh - 80px); border-radius: 8px; }
+  #fullmap .cap { font-size: 12px; font-weight: 700; padding: 8px 4px 0; display: flex; justify-content: space-between; }
+  #bubbles .bubble { position: fixed; left: 0; top: 0; z-index: 8; padding: 5px 10px; background: var(--paper); border-radius: 10px; font-weight: 800; font-size: 13px; pointer-events: none; box-shadow: 0 4px 14px rgba(16,21,31,0.2); white-space: nowrap; }
+  #splat { position: fixed; inset: 0; z-index: 14; pointer-events: none; opacity: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 40%), rgba(250,252,255,0.97) 0 9%, rgba(240,245,252,0.85) 14%, rgba(240,245,252,0) 26%); }
+  #splat.show { animation: splat 1.6s ease-out forwards; }
+  @keyframes splat { 0% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
+  #fade { position: fixed; inset: 0; z-index: 40; background: #10151f; opacity: 0; pointer-events: none; transition: opacity .6s; }
+  #fade.show { opacity: 1; }
+  #osm { position: fixed; z-index: 9; right: calc(8px + var(--safe-r)); bottom: calc(6px + var(--safe-b)); font-size: 10px; font-weight: 600; opacity: 0.7; }
+  #osm a { color: inherit; }
+  #ctx-lost { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; background: rgba(16,21,31,0.5); }
+  #ctx-lost.show { display: grid; }
+  #ctx-lost .card { padding: 22px; text-align: center; }
+  #ctx-lost button { margin-top: 12px; border: 0; background: var(--gold); padding: 10px 16px; border-radius: 10px; font-weight: 800; }
+
+  /* touch */
+  .touch { display: none; }
+  body.is-touch[data-state="play"] .touch { display: block; }
+  body.is-touch #crosshair { width: 8px; height: 8px; }
+  #stick { position: fixed; z-index: 11; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: rgba(246,248,252,0.28); box-shadow: inset 0 0 0 2px rgba(246,248,252,0.7); display: none; pointer-events: none; }
+  #knob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(246,248,252,0.9); }
+  #tbtns { position: fixed; z-index: 11; right: calc(14px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
+  #tbtns button, #ttop button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--paper); font-weight: 900; font-size: 12px; box-shadow: 0 4px 16px rgba(16,21,31,0.2); touch-action: none; }
+  #tbtns #t-throw { background: var(--gold); }
+  #ttop { position: fixed; z-index: 11; left: calc(16px + var(--safe-l)); top: calc(100px + var(--safe-t)); display: grid; gap: 8px; }
+  #ttop button { width: 48px; height: 48px; font-size: 11px; }
+  body.is-touch #help { display: none !important; }
+  .bonly { display: none; }
+  body.building .bonly { display: inline-block; }
+  body.building #t-throw { display: none; }
+  @media (max-width: 640px) {
+    #title { left: 16px; bottom: 16px; padding: 20px; }
+    #title h1 { font-size: 46px; }
+    #minimap-wrap { width: 112px; } #minimap { width: 112px; height: 112px; }
+    #banner .t { font-size: 22px; }
+    .panel { right: 16px; left: 16px; width: auto; top: auto; bottom: 16px; transform: none; max-height: 70vh; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/" } }
+</script>
+</head>
+<body data-state="loading">
+<canvas id="game"></canvas>
+<div id="title-fade"></div>
+
+<div id="loading">
+  <div class="box">
+    <h1>Snowbound</h1>
+    <div class="dim" style="font-weight:700">A Michigan Tech snow day</div>
+    <div class="track"><div id="bar"></div></div>
+    <div id="load-msg">Starting…</div>
+    <div id="load-slow" class="dim">Still building campus. Phones take a little longer, so hang on.</div>
+    <div id="load-err"></div>
+  </div>
+</div>
+
+<div id="title" class="card">
+  <div class="kicker"><i></i>Houghton, Michigan · 218 in. and counting</div>
+  <h1>Snowbound</h1>
+  <p class="dim">The whole Michigan Tech campus, buried. The sidewalks are clear and the snowballs are everywhere.</p>
+  <div class="menu">
+    <button id="btn-play" class="primary">Play <span>Enter</span></button>
+    <button id="btn-custom">Customize your student</button>
+    <button id="btn-settings">Settings</button>
+  </div>
+  <div class="credit faint">Unofficial fan project, not affiliated with Michigan Technological University. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>. Elevation: USGS 3DEP via AWS Terrain Tiles.</div>
+</div>
+
+<div id="pause" class="card">
+  <h2>Paused</h2>
+  <div class="menu">
+    <button id="btn-resume" class="primary">Back outside <span>Esc</span></button>
+    <button id="btn-settings2">Settings</button>
+    <button id="btn-title">Title screen</button>
+  </div>
+</div>
+
+<div id="settings" class="panel card">
+  <h2>Settings <button data-close>Done</button></h2>
+  <label class="field">Quality
+    <select id="set-quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+    <small>Auto starts high and lowers the resolution if frames run slow.</small></label>
+  <label class="field">Time of day <input id="set-hour" type="range" min="0" max="23.9" step="0.1"><small>A full day takes 48 minutes. Press T to skip ahead two hours.</small></label>
+  <label class="field">Clock runs <input id="set-clock" type="checkbox"></label>
+  <label class="field">Lake-effect snow <input id="set-weather" type="range" min="0" max="1" step="0.05"></label>
+  <label class="field">Look sensitivity <input id="set-sens" type="range" min="0.3" max="2.5" step="0.05"></label>
+  <label class="field">Invert look <input id="set-invert" type="checkbox"></label>
+  <label class="field">Volume <input id="set-volume" type="range" min="0" max="1" step="0.05"></label>
+</div>
+
+<div id="customize" class="panel card">
+  <h2>Your student <button data-close>Done</button></h2>
+  <div id="custom-rows"></div>
+</div>
+
+<div class="hud">
+  <div id="minimap-wrap"><canvas id="minimap" width="336" height="336"></canvas><div id="place" class="card">Michigan Tech</div></div>
+  <div id="counters" class="card"><div id="me"><span class="dim">You are</span> <b id="me-name">offline</b><span id="me-count" class="dim"></span></div><span class="dim">Students hit</span><b id="c-hits">0</b><span class="dim">Players hit</span><b id="c-players">0</b><span class="dim">Wildcats down</span><b id="c-cats">0 / 0</b></div>
+  <div id="crosshair"></div>
+  <div id="banner" class="card"><div class="t"></div><div class="s"></div></div>
+  <div id="prompt" class="card"></div>
+  <div id="toast" class="card"></div>
+  <div id="help" class="card">
+    <div><kbd>WASD</kbd>walk · <kbd>Shift</kbd>run · <kbd>Space</kbd>jump</div>
+    <div><kbd>Click</kbd>throw a snowball · <kbd>C</kbd>belly-slide</div>
+    <div><kbd>B</kbd>build a snow statue · <kbd>1-8</kbd>piece · <kbd>Z</kbd>undo</div>
+    <div><kbd>E</kbd>use · <kbd>M</kbd>map · <kbd>T</kbd>+2 hours · <kbd>H</kbd>this help</div>
+    <div class="x">Knock down all 12 Wildcat cutouts. The ME-EM elevator goes to the roof.</div>
+  </div>
+  <div id="palette-wrap" class="card"><div id="palette"></div><div class="tip">Aim at snow or another piece · click to place · scroll to switch · B to stop building</div></div>
+  <div id="bubbles"></div>
+  <div id="nametags"></div>
+  <div class="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="ttop"><button id="t-pause">II</button><button id="t-map">MAP</button><button id="t-build">BUILD</button></div>
+    <div id="tbtns">
+      <button id="t-use">USE</button><button id="t-slide">SLIDE</button><button id="t-jump">JUMP</button>
+      <span></span><button id="t-undo" class="bonly">UNDO</button><button id="t-throw">THROW</button>
+      <span></span><span></span><button id="t-place" class="bonly">PLACE</button>
+    </div>
+  </div>
+</div>
+<div id="fullmap"><div class="card"><canvas id="fullmap-canvas"></canvas><div class="cap"><span>Michigan Tech · Houghton</span><span class="dim">M to close · © OpenStreetMap contributors</span></div></div></div>
+<div id="splat"></div>
+<div id="fade"></div>
+<div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+<div id="ctx-lost"><div class="card"><b>The graphics context was lost.</b><div class="dim">This happens on phones under memory pressure.</div><button id="ctx-reload">Reload on Low</button></div></div>
+
+<script>
+  if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('is-touch');
+  addEventListener('keydown', e => { if (e.code === 'Enter' && document.body.dataset.state === 'title') document.getElementById('btn-play').click(); });
+  window.addEventListener('error', e => { const el = document.getElementById('load-err'); if (el && document.body.dataset.state === 'loading') { el.textContent = 'Error: ' + e.message; el.classList.add('show'); } });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
