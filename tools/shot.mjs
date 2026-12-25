@@ -29,7 +29,7 @@ const page = await browser.newPage();
 if (opt.mobile) await page.emulate({ viewport: { width: opt.w, height: opt.h, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
 else await page.setViewport({ width: opt.w, height: opt.h, deviceScaleFactor: opt.dpr });
 const errors = [];
-page.on('console', m => { const t = m.type(); if (t === 'error' || t === 'warning') errors.push(`[${t}] ${m.text()}`); else if (process.env.VERBOSE) console.log('[log]', m.text()); });
+page.on('console', m => { const t = m.type(); if (t === 'error' || t === 'warning' || t === 'warn') errors.push(`[${t}] ${m.text()}`); else if (process.env.VERBOSE) console.log('[log]', m.text()); });
 page.on('pageerror', e => errors.push('[pageerror] ' + e.message));
 page.on('requestfailed', r => errors.push('[requestfailed] ' + r.url()));
 const t0 = Date.now();

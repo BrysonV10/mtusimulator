@@ -117,6 +117,9 @@
   @keyframes splat { 0% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
   #fade { position: fixed; inset: 0; z-index: 40; background: #10151f; opacity: 0; pointer-events: none; transition: opacity .6s; }
   #fade.show { opacity: 1; }
+  #blackout { position: fixed; inset: 0; z-index: 41; background: #000; color: rgba(255,255,255,0.35); display: grid; place-content: center; text-align: center; opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+  #blackout.show { opacity: 1; }
+  #blackout .t { font-size: 22px; font-weight: 800; } #blackout .s { font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
   #osm { position: fixed; z-index: 9; right: calc(8px + var(--safe-r)); bottom: calc(6px + var(--safe-b)); font-size: 10px; font-weight: 600; opacity: 0.7; }
   #osm a { color: inherit; }
   #ctx-lost { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; background: rgba(16,21,31,0.5); }
@@ -207,7 +210,7 @@
 
 <div class="hud">
   <div id="minimap-wrap"><canvas id="minimap" width="336" height="336"></canvas><div id="place" class="card">Michigan Tech</div></div>
-  <div id="counters" class="card"><div id="me"><span class="dim">You are</span> <b id="me-name">offline</b><span id="me-count" class="dim"></span></div><span class="dim">Students hit</span><b id="c-hits">0</b><span class="dim">Players hit</span><b id="c-players">0</b><span class="dim">Wildcats down</span><b id="c-cats">0 / 0</b></div>
+  <div id="counters" class="card"><div id="me"><span class="dim">You are</span> <b id="me-name">offline</b><span id="me-count" class="dim"></span></div><span class="dim">Students hit</span><b id="c-hits">0</b><span class="dim">Players hit</span><b id="c-players">0</b><span class="dim">Wildcats down</span><b id="c-cats">0 / 0</b><span class="dim">Beers</span><b id="c-beers">0</b></div>
   <div id="crosshair"></div>
   <div id="banner" class="card"><div class="t"></div><div class="s"></div></div>
   <div id="prompt" class="card"></div>
@@ -216,7 +219,7 @@
     <div><kbd>WASD</kbd>walk · <kbd>Shift</kbd>run · <kbd>Space</kbd>jump</div>
     <div><kbd>Click</kbd>throw a snowball · <kbd>C</kbd>belly-slide</div>
     <div><kbd>B</kbd>build a snow statue · <kbd>1-8</kbd>piece · <kbd>Z</kbd>undo</div>
-    <div><kbd>E</kbd>use · <kbd>M</kbd>map · <kbd>T</kbd>+2 hours · <kbd>H</kbd>this help</div>
+    <div><kbd>E</kbd>use · <kbd>F</kbd>chug a beer · <kbd>M</kbd>map · <kbd>T</kbd>+2 hours · <kbd>H</kbd>this help</div>
     <div class="x">Knock down all 12 Wildcat cutouts. The ME-EM elevator goes to the roof.</div>
   </div>
   <div id="palette-wrap" class="card"><div id="palette"></div><div class="tip">Aim at snow or another piece · click to place · scroll to switch · B to stop building</div></div>
@@ -224,7 +227,7 @@
   <div id="nametags"></div>
   <div class="touch">
     <div id="stick"><div id="knob"></div></div>
-    <div id="ttop"><button id="t-pause">II</button><button id="t-map">MAP</button><button id="t-build">BUILD</button></div>
+    <div id="ttop"><button id="t-pause">II</button><button id="t-map">MAP</button><button id="t-build">BUILD</button><button id="t-drink">BEER</button></div>
     <div id="tbtns">
       <button id="t-use">USE</button><button id="t-slide">SLIDE</button><button id="t-jump">JUMP</button>
       <span></span><button id="t-undo" class="bonly">UNDO</button><button id="t-throw">THROW</button>
@@ -235,6 +238,7 @@
 <div id="fullmap"><div class="card"><canvas id="fullmap-canvas"></canvas><div class="cap"><span>Michigan Tech · Houghton</span><span class="dim">M to close · © OpenStreetMap contributors</span></div></div></div>
 <div id="splat"></div>
 <div id="fade"></div>
+<div id="blackout"><div class="t">You blacked out.</div><div class="s">60s</div></div>
 <div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
 <div id="ctx-lost"><div class="card"><b>The graphics context was lost.</b><div class="dim">This happens on phones under memory pressure.</div><button id="ctx-reload">Reload on Low</button></div></div>
 

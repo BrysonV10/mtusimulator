@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake OSM + elevation into compact game data.
 
-Inputs:  data/raw/map.osm (OSM API extract), data/raw/dem/15_X_Y.png (terrarium tiles)
+Inputs:  data/raw/map.osm, map-west.osm, map-se.osm (OSM API extracts: campus, downtown, US-41 east), data/raw/dem/15_X_Y.png (terrarium tiles)
 Outputs: data/world.json.gz  (vectors in decimetre ints, local metres)
          data/height.bin.gz  (int16 centimetres, 4 m grid, relative to the statue)
 
@@ -20,6 +20,11 @@ LAT0, LON0 = 47.1190711, -88.5475539
 KX = 111320 * math.cos(math.radians(LAT0))
 KZ = 110574
 CORE = (-1050, -650, 1150, 1150)          # x0, z0, x1, z1
+# Painted, walkable regions. The campus core comes first; downtown Houghton and US-41 out to Sandpiper Drive adjoin it.
+REGIONS = [CORE, (-2350, -560, -1050, 150), (1150, 780, 1790, 1340)]
+OSM_FILES = ('map.osm', 'map-west.osm', 'map-se.osm')
+# The commercial blocks: the city hauls the snow away, so banks stay low and never bury a storefront.
+DOWNTOWN = (-1960, -350, -1130, -215)
 LAKE_LEVEL = 183.6                          # metres above sea level, slightly above the DEM's lake surface
 
 
@@ -69,9 +74,13 @@ def load_dem():
 
 # ---------------------------------------------------------------- OSM
 def load_osm():
-    r = ET.parse(os.path.join(RAW, 'map.osm')).getroot()
     nodes, ntags, ways, rels = {}, {}, {}, {}
-    for el in r:
+    # later extracts only add ids the earlier ones lack, so the campus bake stays put
+    els = {}
+    for fn in OSM_FILES:
+        for el in ET.parse(os.path.join(RAW, fn)).getroot():
+            els.setdefault((el.tag, el.get('id')), el)
+    for el in els.values():
         t = {k.get('k'): k.get('v') for k in el.findall('tag')}
         if el.tag == 'node':
             nodes[el.get('id')] = proj(float(el.get('lat')), float(el.get('lon')))
@@ -150,8 +159,11 @@ def area(ring):
 
 
 def in_core(ring, pad=150):
-    x0, z0, x1, z1 = CORE
-    return any(x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad for x, z in ring)
+    return any(x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad for x, z in ring for x0, z0, x1, z1 in REGIONS)
+
+
+def in_box(b, x, z):
+    return b[0] < x < b[2] and b[1] < z < b[3]
 
 
 def dm(ring):
@@ -167,14 +179,15 @@ def num(s):
         return None
 
 
-# ---------------------------------------------------------------- raster helpers (1 m core grid)
+# ---------------------------------------------------------------- raster helpers (1 m grid over all regions)
 RES = 1.0
-GW = int((CORE[2] - CORE[0]) / RES)
-GH = int((CORE[3] - CORE[1]) / RES)
+GRID = (min(r[0] for r in REGIONS), min(r[1] for r in REGIONS), max(r[2] for r in REGIONS), max(r[3] for r in REGIONS))
+GW = int((GRID[2] - GRID[0]) / RES)
+GH = int((GRID[3] - GRID[1]) / RES)
 
 
 def to_grid(x, z):
-    return (x - CORE[0]) / RES, (z - CORE[1]) / RES
+    return (x - GRID[0]) / RES, (z - GRID[1]) / RES
 
 
 def fill_poly(mask, ring, val=1):
@@ -205,7 +218,7 @@ def stroke(mask, line, half, val=1):
         if i1 <= i0 or j1 <= j0:
             continue
         zz, xx = np.mgrid[i0:i1, j0:j1]
-        px = CORE[0] + (xx + 0.5) * RES; pz = CORE[1] + (zz + 0.5) * RES
+        px = GRID[0] + (xx + 0.5) * RES; pz = GRID[1] + (zz + 0.5) * RES
         dx, dz = bx - ax, bz - az
         L2 = dx * dx + dz * dz or 1e-9
         t = np.clip(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1)
@@ -275,6 +288,12 @@ def main():
             lv = num(t.get('building:levels'))
             h = num(t.get('height'))
             kind = t.get('building')
+            # untagged small buildings in the residential streets off campus are houses
+            mx, mz = sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r)
+            if kind == 'yes' and not name and lv is None and abs(a) < 60 and in_box(DOWNTOWN, mx, mz):
+                kind = 'garage'
+            if kind == 'yes' and not name and lv is None and abs(a) < 320 and (mx < -400 or mx > 650) and not in_box(DOWNTOWN, mx, mz):
+                kind = 'house' if abs(a) > 55 else 'garage'
             if h is None:
                 if lv is not None:
                     h = lv * 3.7 + 1.5
@@ -321,14 +340,24 @@ def main():
         pts = way_pts(ways, nodes, wid)
         if len(pts) < 2 or not in_core(pts, 200):
             continue
+        # the lift-bridge landmark draws its own deck
+        if hw in ('trunk', 'trunk_link') and t.get('bridge'):
+            continue
         w = num(t.get('width')) or ROAD_W[hw]
+        # one-way downtown pair (Shelden/College and Montezuma): lanes, plus parallel parking on Shelden
+        if hw == 'trunk' and t.get('oneway') == 'yes':
+            w = {'1': 6, '2': 9, '3': 11}.get(t.get('lanes'), 9)
+            if t.get('name') == 'Shelden Avenue':
+                w = 12
         if hw in ('footway', 'path') and t.get('footway') == 'sidewalk':
             w = 2.2
         if t.get('tunnel') == 'yes' or t.get('indoor') == 'yes' or t.get('level', '0') not in ('0', '', None) and t.get('level', '0').startswith('-'):
             continue
         if t.get('bridge') == 'yes' and hw in ('footway',):
             continue
-        roads.append({'k': ROAD_KIND[hw], 'hw': hw, 'w': w, 'n': t.get('name'), 'pts': dp(pts, 0.3)})
+        mid = pts[len(pts) // 2]
+        apron = t.get('footway') == 'sidewalk' and in_box((-1960, -345, -1180, -290), *mid)   # Shelden: concrete to the shop doors
+        roads.append({'a': apron, 'k': ROAD_KIND[hw], 'hw': hw, 'w': w, 'n': t.get('name'), 'pts': dp(pts, 0.3)})
     print('roads', len(roads))
 
     # ---------------- areas
@@ -417,7 +446,7 @@ def main():
         if a['k'] in ('parking', 'rink', 'construction', 'stadium'):
             fill_poly(blocked, undm(a['r']), 2)
     for rd in roads:
-        stroke(blocked, rd['pts'], rd['w'] / 2 + 0.3, 3)
+        stroke(blocked, rd['pts'], (rd['w'] / 2 + 0.3) if not rd['a'] else 3.4, 3)
     # lake
     gz, gxx = np.mgrid[0:GH:4, 0:GW:4]
     print('masks done')
@@ -457,9 +486,13 @@ def main():
         bh = BANK_H.get(rd['hw'])
         if not bh:
             continue
-        x0, z0, x1, z1 = CORE
-        if not any(x0 < x < x1 and z0 < z < z1 for x, z in rd['pts']):
+        if not in_core(rd['pts'], 0):
             continue
+        mid = rd['pts'][len(rd['pts']) // 2]
+        if in_box(DOWNTOWN, *mid):
+            if rd['k'] != 'road':
+                continue
+            bh = 0.45
         width = bh * 2.4 + 0.6
         for side in (1, -1):
             bank_along(rd['pts'], side * (rd['w'] / 2 + 0.35 + width / 2), bh, width)
@@ -470,7 +503,10 @@ def main():
                 continue
             ring = r + [r[0]]
             sgn = 1 if area(r) > 0 else -1
-            bank_along(ring, -sgn * 3.2, 2.2, 6.0)
+            if in_box(DOWNTOWN, *ring[0]):
+                bank_along(ring, -sgn * 1.2, 0.8, 2.2)
+            else:
+                bank_along(ring, -sgn * 3.2, 2.2, 6.0)
     print('banks', len(banks), 'points', sum(len(b['pts']) // 2 for b in banks))
 
     # ---------------- piles: giant plow piles at parking lot corners
@@ -498,7 +534,6 @@ def main():
             if mask_at(blocked, x, z) == 0:
                 trees.append([round(x, 1), round(z, 1), random.choice([0, 0, 2, 2, 3]), round(random.uniform(0.8, 1.2), 2)])
     osm_trees = len(trees)
-    x0, z0, x1, z1 = CORE
     for a in areas:
         if a['k'] not in ('wood', 'scrub', 'lawn', 'campus'):
             continue
@@ -528,7 +563,7 @@ def main():
                 x = cx + random.gauss(0, 6); z = cz + random.gauss(0, 6)
                 if not point_in(r, x, z) or mask_at(blocked, x, z) != 0:
                     continue
-                if x0 < x < x1 and z0 < z < z1 and hgrid(x, z) > lake + 0.5:
+                if in_core([(x, z)], 0) and hgrid(x, z) > lake + 0.5:
                     k = kind if random.random() < 0.75 else random.randint(0, 3)
                     trees.append([round(x, 1), round(z, 1), k, round(random.uniform(0.7, 1.3), 2)])
                     placed += 1
@@ -574,9 +609,9 @@ def main():
                 areas.append({'k': 'plaza', 'id': 'r' + rid, 'n': 'Husky Plaza', 'r': dm(simplify_ring(ring, 0.3))})
 
     world = {
-        'origin': [LAT0, LON0], 'core': CORE, 'lake': round(lake, 2), 'elev0': round(h0, 2),
+        'origin': [LAT0, LON0], 'core': CORE, 'regions': REGIONS, 'lake': round(lake, 2), 'elev0': round(h0, 2),
         'buildings': buildings,
-        'roads': [{'k': r['k'], 'hw': r['hw'], 'w': r['w'], 'n': r['n'], 'p': dm(r['pts'])} for r in roads],
+        'roads': [{'k': r['k'], 'hw': r['hw'], 'w': r['w'], 'n': r['n'], 'p': dm(r['pts']), **({'a': 1} if r['a'] else {})} for r in roads],
         'areas': areas, 'banks': banks, 'piles': piles, 'trees': [v for t in trees for v in t], 'poi': poi,
         'names': names,
     }

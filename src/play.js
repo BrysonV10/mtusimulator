@@ -437,7 +437,7 @@ export class Wildcats {
     // Townsend Dr / US-41 near the east end, off the shoulder
     const road = g.world.roads.filter(r => r.hw === 'trunk').map(r => undm(r.p)).flat().filter(([x, z]) => x > 650 && x < 950).sort((a, b) => b[0] - a[0])[0];
     let x = 880, z = 120;
-    if (road) { x = road[0] - 6; z = road[1] - 11; }
+    if (road) { x = road[0] - 7.7; z = road[1] + 6.4; }   // right shoulder heading east, 10 m off the centreline
     const tex = textTexture(1024, 700, (c, w, h) => {
       c.fillStyle = '#0d6a3d'; roundRect(c, 10, 10, w - 20, 430, 34); c.fill();
       c.strokeStyle = '#ffffff'; c.lineWidth = 12; roundRect(c, 30, 30, w - 60, 390, 24); c.stroke();
@@ -453,11 +453,12 @@ export class Wildcats {
     const plane = new THREE.PlaneGeometry(4.2, 2.87); plane.translate(0, 2.6 + 1.43, 0);
     const sign = new THREE.Mesh(plane, makeSignMaterial(tex, { emissive: 0.15 }));
     const posts = new GeoBuilder();
-    posts.box({ x: -1.5, y: 0, z: 0.06, w: 0.12, h: 5.5, d: 0.12, color: '#8a8d92' });
-    posts.box({ x: 1.5, y: 0, z: 0.06, w: 0.12, h: 5.5, d: 0.12, color: '#8a8d92' });
+    posts.box({ x: -1.5, y: 0, z: -0.12, w: 0.12, h: 5.5, d: 0.12, color: '#8a8d92' });
+    posts.box({ x: 1.5, y: 0, z: -0.12, w: 0.12, h: 5.5, d: 0.12, color: '#8a8d92' });
+    posts.box({ x: 0, y: 2.6, z: -0.04, w: 4.2, h: 2.86, d: 0.05, color: '#8a8d92', noSnow: true });   // plain back
     const grp = new THREE.Group(); grp.add(sign); grp.add(new THREE.Mesh(posts.build(), g.material));
     grp.position.set(x, g.terrain.heightAt(x, z) - 0.3, z);
-    grp.rotation.y = Math.PI / 2 + 0.25;   // readable for people heading east
+    grp.rotation.y = Math.atan2(-0.64, -0.77);   // readable for people heading east
     grp.traverse(m => { if (m.isMesh) m.castShadow = true; });
     grp.name = 'marquette-sign';
     g.scene.add(grp);

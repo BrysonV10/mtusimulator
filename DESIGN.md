@@ -12,10 +12,15 @@ Unofficial fan project. Not affiliated with or endorsed by Michigan Tech.
 - **Core (walkable, painted ground):** x −1050 … 1150, z −650 … 1150 (about 2.2 × 1.8 km). Covers Townsend Dr from
   the fraternity houses west of Admin to Prince's Point and East Hall in the east, and the SDC, Sherman Field and
   Gates Tennis Center in the south.
+- **Downtown Houghton (walkable):** x −2350 … −1050, z −560 … 150. The lift bridge ramps, Shelden Ave, Montezuma Ave,
+  Lakeshore Dr and the hill up to the courthouse, joining the core along College Ave.
+- **US-41 east (walkable):** x 1150 … 1790, z 780 … 1340, out to Sandpiper Drive and its cutoff.
+- Each region is its own painted ground patch (`REGIONS` in `tools/bake.py`, `world.regions` in the pack).
 - **Terrain (outer):** AWS Terrain Tiles (USGS 3DEP-derived) at z15, resampled to a 4 m grid. Portage Lake sits at
   ~183.3 m, about 27 m below the statue, so the campus slopes down to the waterfront.
 - **OSM extract:** `api.openstreetmap.org/api/0.6/map` for lon −88.5620 … −88.5300, lat 47.1100 … 47.1250
-  (Overpass was overloaded at bake time).
+  (Overpass was overloaded at bake time), plus `map-west.osm` (−88.5790 … −88.5600, 47.1080 … 47.1260) and `map-se.osm`
+  (−88.5335 … −88.5170, 47.1020 … 47.1130).
 
 ## Most important places, most important first (the user's list)
 
@@ -33,6 +38,21 @@ Unofficial fan project. Not affiliated with or endorsed by Michigan Tech.
 | 10 | The Wellness Center hole | landuse=construction way 1567163152, "Chang K Park Center For Student Wellness", opening 2027-09 | The user's joke: a **massive hole** next to Admin. |
 
 Everything else is procedural from OSM footprints.
+
+## Downtown and US-41
+
+| Module (`src/landmarks/`) | Covers |
+|---|---|
+| `shelden-west` | Shelden 100-300 blocks, the bridge end, Roy's, Copper Range Depot |
+| `shelden-mid` | Shelden 326-500 blocks, Continental Fire Co., Carnegie Museum, Suomi, library |
+| `shelden-east` | Douglass House, Shelden-Dee, the Vault, City Center, Lakeshore Center |
+| `montezuma` | Montezuma's south side, the courthouse, the hill churches |
+| `college-ave` | College Ave houses and Greek houses to campus, Shelden 700-800 blocks, Dee Stadium |
+| `us41-east` | US-41 from campus to Sandpiper Drive |
+| `downtown-street` | lamps, signals, signs, parked cars, brick on Shelden, statues |
+
+They share `storefront.js` (shells, windows, shopfronts, cornices, one sign atlas per module). Each file's header says which
+buildings follow photos and which are inferred. Downtown banks stay low: the city hauls the snow away.
 
 ## Look and feel
 

@@ -33,25 +33,27 @@ export class Terrain {
   }
   get bounds() { const g = this.g; return [g.x0, g.z0, g.x0 + (g.nx - 1) * g.step, g.z0 + (g.nz - 1) * g.step]; }
 
-  buildMeshes(groundTex, groundRect) {
+  // grounds: painted patches [{ tex, rect }], see paintRegions()
+  buildMeshes(grounds) {
     const g = this.g;
-    const mat = makeTerrainMaterial(groundTex, groundRect, this.lake);
+    const mat = makeTerrainMaterial(grounds, this.lake);
     const group = new THREE.Group(); group.name = 'terrain';
     // detailed regions at native resolution, in tiles of TILE cells: the campus core plus the off-campus
     // landmarks people can reach (DETAIL). Cell ranges are snapped to the coarse step so the outer ring meets them.
     const TILE = 64, S = 4;
     const snapDown = (v) => Math.floor(v / S) * S, snapUp = (v) => Math.ceil(v / S) * S;
-    this.detailCells = [this.core, ...DETAIL].map(([x0, z0, x1, z1], k) => {
-      const pad = k === 0 ? 60 : 0;
+    const nPaint = grounds.length;
+    this.detailCells = [...grounds.map(p => p.rect), ...DETAIL].map(([x0, z0, x1, z1], k) => {
+      const pad = k < nPaint ? 60 : 0;
       return [
         Math.max(0, snapDown(Math.floor((z0 - pad - g.z0) / g.step))), Math.min(g.nz - 1, snapUp(Math.ceil((z1 + pad - g.z0) / g.step))),
         Math.max(0, snapDown(Math.floor((x0 - pad - g.x0) / g.step))), Math.min(g.nx - 1, snapUp(Math.ceil((x1 + pad - g.x0) / g.step))),
       ];
     });
     this.coreCells = this.detailCells[0];
-    for (const [ci0, ci1, cj0, cj1] of this.detailCells) {
+    for (const [r, [ci0, ci1, cj0, cj1]] of this.detailCells.entries()) {
       for (let i0 = ci0; i0 < ci1; i0 += TILE) for (let j0 = cj0; j0 < cj1; j0 += TILE) {
-        const geo = this._grid(i0, Math.min(i0 + TILE, ci1), j0, Math.min(j0 + TILE, cj1), 1);
+        const geo = this._grid(i0, Math.min(i0 + TILE, ci1), j0, Math.min(j0 + TILE, cj1), 1, this.detailCells.slice(0, r));
         if (!geo) continue;
         const m = new THREE.Mesh(geo, mat);
         m.receiveShadow = true; m.matrixAutoUpdate = false;
@@ -60,7 +62,7 @@ export class Terrain {
     }
     // outer: coarse grid (every 4th sample) over everything, skipping cells inside a detailed region
     for (let i0 = 0; i0 < g.nz - 1; i0 += TILE * S) for (let j0 = 0; j0 < g.nx - 1; j0 += TILE * S) {
-      const geo = this._grid(i0, Math.min(i0 + TILE * S, g.nz - 1), j0, Math.min(j0 + TILE * S, g.nx - 1), S, true);
+      const geo = this._grid(i0, Math.min(i0 + TILE * S, g.nz - 1), j0, Math.min(j0 + TILE * S, g.nx - 1), S, this.detailCells, 0.4);
       if (!geo) continue;
       const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; m.receiveShadow = true;
       group.add(m);
@@ -68,7 +70,8 @@ export class Terrain {
     return group;
   }
 
-  _grid(i0, i1, j0, j1, S, skipCore = false) {
+  // skip: cell ranges already covered by another mesh; drop: metres to sink this one below them
+  _grid(i0, i1, j0, j1, S, skip = [], drop = 0) {
     const g = this.g;
     const ni = Math.floor((i1 - i0) / S), nj = Math.floor((j1 - j0) / S);
     if (ni < 1 || nj < 1) return null;
@@ -78,14 +81,14 @@ export class Terrain {
       const i = Math.min(i0 + a * S, g.nz - 1), j = Math.min(j0 + b * S, g.nx - 1);
       const x = g.x0 + j * g.step, z = g.z0 + i * g.step;
       const o = (a * (nj + 1) + b) * 3;
-      pos[o] = x; pos[o + 1] = g.h[i * g.nx + j] - (skipCore ? 0.4 : 0); pos[o + 2] = z;
+      pos[o] = x; pos[o + 1] = g.h[i * g.nx + j] - drop; pos[o + 2] = z;
       this.normalAt(x, z, v); nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
     }
     const idx = [];
     for (let a = 0; a < ni; a++) for (let b = 0; b < nj; b++) {
-      if (skipCore) {
+      if (skip.length) {
         const i = i0 + a * S, j = j0 + b * S;
-        if (this.detailCells.some(([ci0, ci1, cj0, cj1]) => i >= ci0 && i + S <= ci1 && j >= cj0 && j + S <= cj1)) continue;
+        if (skip.some(([ci0, ci1, cj0, cj1]) => i >= ci0 && i + S <= ci1 && j >= cj0 && j + S <= cj1)) continue;
       }
       const p = a * (nj + 1) + b, q = p + nj + 1;
       // diagonal p -> q+1 (matches heightAt)
@@ -101,9 +104,10 @@ export class Terrain {
   }
 }
 
-function makeTerrainMaterial(tex, rect, lake) {
+function makeTerrainMaterial(grounds, lake) {
+  const N = grounds.length;
   const u = THREE.UniformsUtils.clone(THREE.UniformsLib.lights);
-  Object.assign(u, U, { uGround: { value: tex }, uRect: { value: new THREE.Vector4(...rect) }, uLake: { value: lake } });
+  Object.assign(u, U, { uGround: { value: grounds.map(p => p.tex) }, uRect: { value: grounds.map(p => new THREE.Vector4(...p.rect)) }, uLake: { value: lake } });
   return new THREE.ShaderMaterial({
     lights: true,
     uniforms: u,
@@ -127,12 +131,15 @@ function makeTerrainMaterial(tex, rect, lake) {
       #include <shadowmap_pars_fragment>
       ${GLSL_COMMON}
       ${SHADOW_FRAG}
-      uniform sampler2D uGround; uniform vec4 uRect; uniform float uLake;
+      uniform sampler2D uGround[${N}]; uniform vec4 uRect[${N}]; uniform float uLake;
       varying vec3 vWorld; varying vec3 vN;
       void main() {
         vec3 n = normalize(vN);
-        vec2 uv = (vWorld.xz - uRect.xy) / (uRect.zw - uRect.xy);
-        float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+        // painted patches do not overlap, so at most one is inside (sampled outside any branch: mipmaps need derivatives)
+        float inside = 0.0; vec3 gcol = vec3(0.0); vec2 uv; float in1;
+${grounds.map((_, i) => `        uv = (vWorld.xz - uRect[${i}].xy) / (uRect[${i}].zw - uRect[${i}].xy);
+        in1 = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+        gcol = mix(gcol, texture2D(uGround[${i}], uv).rgb, in1); inside = max(inside, in1);`).join('\n')}
         vec4 nz = texture2D(uNoise, vWorld.xz * 0.013);
         vec4 nf = texture2D(uNoise, vWorld.xz * 0.21);
         // snow everywhere by default, faint wind-blown ripples
@@ -141,9 +148,8 @@ function makeTerrainMaterial(tex, rect, lake) {
         vec3 albedo = snow;
         float painted = 0.0;
         if (inside > 0.5) {
-          vec4 gcol = texture2D(uGround, uv);
-          albedo = gcol.rgb * (0.97 + 0.06 * nf.r);
-          painted = 1.0 - smoothstep(0.6, 0.78, luma(gcol.rgb)); // 0 snow, 1 cleared surface
+          albedo = gcol * (0.97 + 0.06 * nf.r);
+          painted = 1.0 - smoothstep(0.6, 0.78, luma(gcol)); // 0 snow, 1 cleared surface
         } else {
           // outside the core: forest-dark hills under snow
           float forest = smoothstep(0.45, 0.62, nz.g) * smoothstep(0.0, 4.0, vWorld.y - uLake);

@@ -36,6 +36,7 @@ export class Sfx {
       case 'stretch': this.burst(1.1, 220, 4, 0.35 * v, 'bandpass', 2.2); this.tone(70, 1.1, 0.12 * v, 'sawtooth'); break;
       case 'twang': this.tone(96, 0.7, 0.4 * v, 'sawtooth'); this.tone(48, 0.9, 0.3 * v, 'triangle'); this.burst(0.35, 2400, 0.7, 0.6 * v, 'bandpass', 0.3); break;
       case 'wind': this.burst(4.5, 700, 0.5, 0.35 * v, 'bandpass', 0.35); break;
+      case 'gulp': for (let i = 0; i < 4; i++) this.tone(150 + i * 12, 0.16, 0.35 * v, 'sine', i * 0.28); this.burst(1.1, 700, 2, 0.12 * v, 'bandpass', 0.6); break;
       case 'ding': this.tone(880, 0.6, 0.18 * v); this.tone(1320, 0.8, 0.12 * v, 'sine', 0.12); break;
     }
   }

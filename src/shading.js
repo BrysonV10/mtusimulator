@@ -232,6 +232,9 @@ export function makeWorldMaterial({ side = THREE.FrontSide } = {}) {
         // glass picks up a little sky
         col += glassy * horizonColor(reflect(normalize(vWorld - uCamPos), n)) * 0.08 * (1.0 - uNight);
         col = applyFog(col, vWorld);
+        // dark glass with emit is a lit room behind a window: warm at night, whatever the glass colour
+        float pane = 1.0 - smoothstep(0.10, 0.16, luma(vCol));
+        emission += pane * step(0.01, vEmit) * vEmit * uNight * vec3(1.0, 0.70, 0.38) * 1.3;
         col += (emission + vCol * vEmit * vec3(1.0, 0.75, 0.45) * (0.25 + 1.2 * uNight)) * (1.0 - 0.6 * smoothstep(300.0, 1500.0, length(vWorld - uCamPos)));
         gl_FragColor = vec4(tone(col), 1.0);
         #include <colorspace_fragment>

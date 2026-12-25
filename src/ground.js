@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { undm } from './data.js';
 import { mulberry } from './shading.js';
 
+const HOLE = '1567163152'; // other construction sites are plowed-over lots in winter
+
 export const PAL = {
   snow: '#f4f7fc', snowShadow: '#e6ecf5', woodsSnow: '#e9edf2',
   asphalt: '#5a5f66', asphaltPacked: '#8b9099', tire: '#4a4e55', slush: '#a9aeb6',
@@ -14,8 +16,13 @@ export const PAL = {
   parkingPacked: '#9095a0',
 };
 
-export function paintGround(world, { size = 4096 } = {}) {
-  const [x0, z0, x1, z1] = world.core;
+// One canvas per region in world.regions (campus core first, then downtown and US-41 east), each with its own size.
+export function paintRegions(world, size) {
+  return world.regions.map((rect, i) => paintGround(world, { rect, size: i === 0 ? size : i === 1 ? Math.round(size * 0.75) : size >> 1 }));
+}
+
+export function paintGround(world, { size = 4096, rect = world.core } = {}) {
+  const [x0, z0, x1, z1] = rect;
   const W = size, H = Math.round(size * (z1 - z0) / (x1 - x0));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
@@ -43,13 +50,18 @@ export function paintGround(world, { size = 4096 } = {}) {
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  const areas = world.areas.map(a => ({ ...a, ring: undm(a.r) }));
+  const near = (pts) => {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+    return b > x0 - 20 && a < x1 + 20 && d > z0 - 20 && c < z1 + 20;
+  };
+  const areas = world.areas.map(a => ({ ...a, ring: undm(a.r) })).filter(a => near(a.ring));
   // 2. woods: slightly greyer snow with litter dots
   for (const a of areas.filter(a => a.k === 'wood' || a.k === 'scrub')) {
     poly(a.ring); ctx.fillStyle = PAL.woodsSnow; ctx.fill();
   }
   // 3. parking lots: plowed and packed
-  for (const a of areas.filter(a => a.k === 'parking')) {
+  for (const a of areas.filter(a => a.k === 'parking' || (a.k === 'construction' && a.id !== HOLE))) {
     poly(a.ring); ctx.fillStyle = PAL.parkingPacked; ctx.fill();
     ctx.save(); poly(a.ring); ctx.clip();
     // tire streaks
@@ -64,7 +76,7 @@ export function paintGround(world, { size = 4096 } = {}) {
     ctx.restore();
   }
   // 4. the Wellness Center hole: raw dirt with snow patches
-  for (const a of areas.filter(a => a.k === 'construction')) {
+  for (const a of areas.filter(a => a.id === HOLE)) {
     poly(a.ring); ctx.fillStyle = PAL.dirt; ctx.fill();
     ctx.save(); poly(a.ring); ctx.clip();
     const xs = a.ring.map(p => p[0]), zs = a.ring.map(p => p[1]);
@@ -80,8 +92,9 @@ export function paintGround(world, { size = 4096 } = {}) {
     poly(a.ring); ctx.fillStyle = PAL.plaza; ctx.fill();
   }
   // 6. roads: plowed asphalt, packed centre, tire tracks
-  const roads = world.roads.map(r => ({ ...r, pts: undm(r.p) }));
+  const roads = world.roads.map(r => ({ ...r, pts: undm(r.p) })).filter(r => near(r.pts));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const r of roads.filter(r => r.a)) { line(r.pts); ctx.strokeStyle = PAL.concrete; ctx.lineWidth = 7 * sx; ctx.stroke(); }
   for (const r of roads.filter(r => r.k === 'road')) {
     line(r.pts); ctx.strokeStyle = PAL.slush; ctx.lineWidth = (r.w + 0.8) * sx; ctx.stroke();
   }

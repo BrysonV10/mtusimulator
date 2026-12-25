@@ -154,7 +154,7 @@ export class Net {
     const g = this.game, P = g.player;
     if (!P) return;
     const skiing = g.skis?.on;
-    const f = (!P.grounded ? 1 : 0) | (P.slideT > 0 ? 2 : 0) | (g.building ? 4 : 0) | (skiing ? 8 : 0) | (g.flying ? 16 : 0);
+    const f = (!P.grounded ? 1 : 0) | (P.slideT > 0 ? 2 : 0) | (g.building ? 4 : 0) | (skiing ? 8 : 0) | (g.flying ? 16 : 0) | (P.chugU > 0 ? 32 : 0);
     this.send({ t: 's', x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, ph: P.phase, g: P.gait, f, on: g.state === 'play' || g.state === 'paused' });
   }
   sendThrow(from, v) { this.send({ t: 'ball', x: from.x, y: from.y, z: from.z, vx: v.x, vy: v.y, vz: v.z }); }
@@ -200,7 +200,10 @@ export class Net {
       if (r.visible) {
         ch.root.position.copy(r.pos);
         ch.root.rotation.set(0, r.yaw, 0);
-        poseCharacter(ch, ph, gait, { throw: r.throwT, air: (f & 1) && !(f & 8), slide: !!(f & 2), build: !!(f & 4) });
+        if ((f & 32) && !r.chugging) r.chugT = 1.6;
+        r.chugging = !!(f & 32);
+        if (r.chugT > 0) r.chugT = Math.max(0, r.chugT - dt);
+        poseCharacter(ch, ph, gait, { throw: r.throwT, air: (f & 1) && !(f & 8), slide: !!(f & 2), build: !!(f & 4), chug: r.chugT > 0 ? 1 - r.chugT / 1.6 : 0 });
         if (f & 8) { ch.body.rotation.x = 0.25; ch.body.position.y = -0.18; ch.legL.rotation.x = 0.4; ch.legR.rotation.x = 0.4; }
         if (r.hitT > 0) ch.body.rotation.x -= 0.3;
       }

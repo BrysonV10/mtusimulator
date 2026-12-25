@@ -124,6 +124,7 @@ export class Player {
     }
     const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
     const cs = Math.cos(this.camYaw), sn = Math.sin(this.camYaw);
+    if (this.drunkSway && (ix || iz)) { ix += this.drunkSway * 0.55; iz += Math.abs(this.drunkSway) * 0.1; const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } }
     const wx = ix * cs + iz * sn, wz = -ix * sn + iz * cs;
     const sprint = input.down('ShiftLeft') || input.down('ShiftRight') || input.stick.run;
     const onPath = this.ctx.isOnPath(P.x, P.z);
@@ -194,7 +195,7 @@ export class Player {
     c.root.position.copy(P);
     if (this.sinkT > 0) { this.sinkT -= dt; c.root.position.y -= Math.min(1.1, this.sinkT * 1.2); }
     c.root.rotation.y = this.yaw;
-    poseCharacter(c, this.phase, this.gait, { throw: this.throwT, air: !this.grounded && P.y - g > 1.2, slide: sliding, build: opts.build });
+    poseCharacter(c, this.phase, this.gait, { throw: this.throwT, air: !this.grounded && P.y - g > 1.2, slide: sliding, build: opts.build, chug: this.chugU || 0 });
     if (this.onIce && !sliding && hs > 0.5) { c.body.rotation.z = Math.sin(performance.now() * 0.004) * 0.12; } else c.body.rotation.z = 0;
     this.speed = hs;
   }

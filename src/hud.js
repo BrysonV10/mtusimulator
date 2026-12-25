@@ -22,6 +22,13 @@ const IMPORTANT = new Map([
   ['Chang K Park Center For Student Wellness', 'The Hole'],
   ['Memorial Union Building', 'the MUB'],
   ['Sherman Field', 'Sherman Field'],
+  ['Houghton County Courthouse', 'Houghton County Courthouse'],
+  ['Douglass House', 'Douglass House'],
+  ['Continental Fire Company Building', 'Continental Fire Co.'],
+  ['The Vault Hotel Houghton', 'The Vault Hotel'],
+  ['Trinity Episcopal Church', 'Trinity Episcopal Church'],
+  ['Michigan Tech Lakeshore Center', 'Lakeshore Center'],
+  ['Gateway Apartments', 'Gateway Apartments'],
   ['John J MacInnes Student Ice Arena', 'MacInnes Ice Arena'],
 ]);
 const SUBTITLES = {
@@ -33,18 +40,21 @@ const SUBTITLES = {
 };
 
 export class Hud {
-  constructor(game, groundCanvas) {
+  constructor(game, grounds) {
     this.game = game;
     this.el = (id) => document.getElementById(id);
-    const [x0, z0, x1, z1] = game.world.core;
+    // the map spans every painted region; ground between them is plain snow
+    const R = grounds.map(p => p.rect);
+    const x0 = Math.min(...R.map(r => r[0])), z0 = Math.min(...R.map(r => r[1])), x1 = Math.max(...R.map(r => r[2])), z1 = Math.max(...R.map(r => r[3]));
     this.rect = [x0, z0, x1, z1];
     // the map canvas: ground downscaled + buildings
-    const W = 1400, H = Math.round(W * (z1 - z0) / (x1 - x0));
+    const W = 2600, H = Math.round(W * (z1 - z0) / (x1 - x0));
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    c.drawImage(groundCanvas, 0, 0, W, H);
-    c.fillStyle = 'rgba(244,247,252,0.25)'; c.fillRect(0, 0, W, H);
     const sx = W / (x1 - x0), sz = H / (z1 - z0);
+    c.fillStyle = '#f4f7fc'; c.fillRect(0, 0, W, H);
+    for (const { canvas, rect: r } of grounds) c.drawImage(canvas, (r[0] - x0) * sx, (r[1] - z0) * sz, (r[2] - r[0]) * sx, (r[3] - r[1]) * sz);
+    c.fillStyle = 'rgba(244,247,252,0.25)'; c.fillRect(0, 0, W, H);
     for (const b of game.buildings.list) {
       c.beginPath(); b.ring.forEach(([x, z], i) => i ? c.lineTo((x - x0) * sx, (z - z0) * sz) : c.moveTo((x - x0) * sx, (z - z0) * sz)); c.closePath();
       c.fillStyle = IMPORTANT.has(b.n) ? '#1f2633' : '#56606e'; c.fill();
@@ -55,12 +65,16 @@ export class Hud {
     if (this.full) {
       this.full.width = W; this.full.height = H;
       const f = this.full.getContext('2d'); f.drawImage(cv, 0, 0);
-      f.font = '700 15px Archivo, sans-serif'; f.textAlign = 'center';
-      const done = new Set();
-      for (const n of game.world.names) {
+      f.font = '700 22px Archivo, sans-serif'; f.textAlign = 'center';
+      const done = new Set(), boxes = [], order = [...IMPORTANT.keys()];
+      for (const n of game.world.names.filter(n => IMPORTANT.has(n.n)).sort((a, b) => order.indexOf(a.n) - order.indexOf(b.n))) {
         const label = IMPORTANT.get(n.n); if (!label || done.has(label)) continue; done.add(label);
         const r = undm(n.r); const cx = r.reduce((s, p) => s + p[0], 0) / r.length, cz = r.reduce((s, p) => s + p[1], 0) / r.length;
-        f.lineWidth = 4; f.strokeStyle = 'rgba(244,247,252,0.9)'; f.strokeText(label, (cx - x0) * sx, (cz - z0) * sz);
+        // most important first; a label that would cover another is left off
+        const lw = f.measureText(label).width / 2, lx = (cx - x0) * sx, ly = (cz - z0) * sz;
+        if (boxes.some(([a, b, w]) => Math.abs(a - lx) < w + lw && Math.abs(b - ly) < 22)) continue;
+        boxes.push([lx, ly, lw]);
+        f.lineWidth = 5; f.strokeStyle = 'rgba(244,247,252,0.9)'; f.strokeText(label, (cx - x0) * sx, (cz - z0) * sz);
         f.fillStyle = '#10151f'; f.fillText(label, (cx - x0) * sx, (cz - z0) * sz);
       }
     }
@@ -109,7 +123,7 @@ export class Hud {
       const p = this.placeAt(player.pos.x, player.pos.z);
       const label = p ? (IMPORTANT.get(p.n) || p.n) : null;
       const el = this.el('place');
-      if (el) el.textContent = label || 'Michigan Tech';
+      if (el) el.textContent = label || (player.pos.x < -1050 ? 'Downtown Houghton' : player.pos.x > 1150 ? 'US-41' : 'Michigan Tech');
       if (label && IMPORTANT.has(p.n) && label !== this.lastBanner) {
         this.banner(label, SUBTITLES[label] || '');
       }

@@ -39,11 +39,16 @@ URL switches: `?play` skips the title, `?hour=17.2` sets the clock, `?x=..&z=..&
 | E or K on Mont Ripley, then A/D, W, S, Space | USE, then stick | click into skis; carve, tuck, snowplow, hop |
 | M / T / H / Esc | MAP / II | map, +2 hours, help, pause |
 
+## Places to start
+
+`?play&x=-1440&z=-309&yaw=1.57` downtown at the Douglass House · `?play&x=-1660&z=-165&yaw=-2.46` the courthouse ·
+`?play&x=-800&z=-212&yaw=1.57` College Avenue · `?play&x=1255&z=971&yaw=-2.3` US-41 near Sandpiper Drive
+
 ## Layout
 
 - `DESIGN.md`: the brief: bounds, landmarks, art direction, mechanics.
 - `tools/bake.py`: OSM extract + elevation tiles to `data/world.json.gz` and `data/height.bin.gz`
-  (`.venv/bin/python tools/bake.py`, needs numpy and pillow; raw inputs in `data/raw/`, not committed).
+  (`.venv/bin/python tools/bake.py`, needs numpy and pillow; raw inputs in `data/raw/`, not committed; reference photos and their sources too, in `data/raw/photos/`).
 - `src/main.js` boot, loop, menus, debug handles (`window.dbg`); `src/shading.js` shared two-tone lighting and fog;
   `src/terrain.js`, `src/ground.js` (painted land cover), `src/buildings.js` (procedural buildings, snowbanks),
   `src/trees.js`, `src/sky.js` (time of day, snowfall), `src/player.js`, `src/character.js`, `src/play.js`

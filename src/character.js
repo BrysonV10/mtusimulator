@@ -67,8 +67,16 @@ export function makeCharacter(material, look = DEFAULT_LOOK) {
     body.add(piv); return piv;
   };
   const armL = mkArm(-1), armR = mkArm(1), legL = mkLeg(-1), legR = mkLeg(1);
+  // beer can in the right mitten, hidden until a chug (axis along the arm, top toward the shoulder)
+  const can = new THREE.Mesh(part(g => {
+    g.cylinder({ y: -0.07, r: 0.045, rTop: 0.045, h: 0.14, seg: 10, color: '#c9a227', ...o });
+    g.cylinder({ y: -0.035, r: 0.0455, rTop: 0.0455, h: 0.04, seg: 10, color: '#8c1d18', capTop: false, ...o });
+    g.cylinder({ y: 0.0, r: 0.045, rTop: 0.036, h: 0.015, seg: 10, color: '#d8d8dc', ...o });
+  }), material);
+  can.position.set(0, -0.55, -0.085); can.visible = false;
+  armR.add(can);
   root.traverse(m => { if (m.isMesh) { m.castShadow = true; } });
-  return { root, body, head, armL, armR, legL, legR };
+  return { root, body, head, armL, armR, legL, legR, can };
 }
 
 // Pose from step phase (radians, advanced by distance) and a 0..1 gait amount.
@@ -86,4 +94,25 @@ export function poseCharacter(c, phase, gait, opts = {}) {
   if (opts.air) { c.legL.rotation.x = 0.5; c.legR.rotation.x = -0.3; c.armL.rotation.z = -1.1; c.armR.rotation.z = 1.1; }
   if (opts.slide) { c.body.rotation.x = -1.35; c.body.position.y = 0.25; c.body.position.z = -0.2; c.armL.rotation.x = -2.9; c.armR.rotation.x = -2.9; c.legL.rotation.x = 0.1; c.legR.rotation.x = -0.1; }
   if (opts.build) { c.armL.rotation.x = -1.0; c.armR.rotation.x = -1.0; }
+  c.head.rotation.x = 0; c.armR.rotation.y = 0;
+  if (c.can) c.can.visible = opts.chug > 0;
+  if (opts.chug > 0) poseChug(c, opts.chug);
 }
+
+// Chug: raise the can to the mouth, tip it up while the head goes back with a few gulps, then lower and wipe.
+// u runs 0..1 over the chug.
+export function poseChug(c, u) {
+  const ss = THREE.MathUtils.smoothstep;
+  const raise = ss(u, 0, 0.14) * (1 - ss(u, 0.86, 1));
+  const tip = ss(u, 0.14, 0.82);
+  const gulp = u > 0.16 && u < 0.84 ? Math.max(0, Math.sin(u * Math.PI * 2 * 6)) : 0;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  c.armR.rotation.x = lerp(c.armR.rotation.x, CHUG_POSE.armX0 + (CHUG_POSE.armX1 - CHUG_POSE.armX0) * tip - gulp * 0.06, raise);
+  c.armR.rotation.z = lerp(c.armR.rotation.z, CHUG_POSE.armZ, raise);
+  c.armR.rotation.y = CHUG_POSE.armY * raise;
+  c.head.rotation.x = (CHUG_POSE.head0 + (CHUG_POSE.head1 - CHUG_POSE.head0) * tip + gulp * 0.05) * raise;
+  c.body.rotation.x += CHUG_POSE.lean * tip * raise;
+  // free arm out a little for balance
+  c.armL.rotation.z = lerp(c.armL.rotation.z, -0.45, raise);
+}
+export const CHUG_POSE = { armX0: 1.8, armX1: 2.4, armZ: -0.55, armY: 0, head0: 0.15, head1: 0.6, lean: 0.12 };

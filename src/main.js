@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { loadPack, undm, pointIn } from './data.js';
 import { U, makeNoiseTexture, makeWorldMaterial, makePropMaterial } from './shading.js';
 import { Terrain } from './terrain.js';
-import { paintGround } from './ground.js';
+import { paintRegions } from './ground.js';
 import { Buildings, Snowbanks } from './buildings.js';
 import { Trees } from './trees.js';
 import { Sky, Snowfall } from './sky.js';
 import { Input, Player } from './player.js';
 import { Snowballs, Students, Statues, Wildcats, PIECES, buildRinks, buildLamps, ballistic } from './play.js';
 import { Hud } from './hud.js';
+import { Drinking } from './drink.js';
 import { LOOKS, DEFAULT_LOOK, makeCharacter, poseCharacter } from './character.js';
 import { LANDMARKS } from './landmarks/index.js';
 import { makeKit } from './landmarks/kit.js';
@@ -73,14 +74,16 @@ class Game {
     this.progress(0.72, 'Shoveling sidewalks…');
     this.terrain = new Terrain(height, world);
     this.preset = this.pickPreset();
-    const ground = paintGround(world, { size: this.preset.ground });
-    this.ground = ground;
-    // a 1/2-res copy of the ground for "am I on a cleared path?" lookups
-    const pw = ground.canvas.width >> 1, ph = ground.canvas.height >> 1;
-    const pc = document.createElement('canvas'); pc.width = pw; pc.height = ph;
-    pc.getContext('2d').drawImage(ground.canvas, 0, 0, pw, ph);
-    this.pathData = pc.getContext('2d').getImageData(0, 0, pw, ph).data; this.pathW = pw; this.pathH = ph;
-    const terr = this.terrain.buildMeshes(ground.tex, ground.rect);
+    this.grounds = paintRegions(world, this.preset.ground);
+    this.ground = this.grounds[0];    // the campus core
+    // a 1/2-res copy of each patch for "am I on a cleared path?" lookups
+    for (const p of this.grounds) {
+      p.pw = p.canvas.width >> 1; p.ph = p.canvas.height >> 1;
+      const pc = document.createElement('canvas'); pc.width = p.pw; pc.height = p.ph;
+      const c = pc.getContext('2d'); c.drawImage(p.canvas, 0, 0, p.pw, p.ph);
+      p.data = c.getImageData(0, 0, p.pw, p.ph).data;
+    }
+    const terr = this.terrain.buildMeshes(this.grounds);
     this.scene.add(terr);
     await this.frame();
 
@@ -138,7 +141,7 @@ class Game {
 
     this.progress(0.92, 'Plowing snowbanks…');
     this.banks = new Snowbanks(world, this.terrain, this.material, this.doorPoints());
-    this.scene.add(this.banks.build());
+    this.bankMeshes = this.banks.build(); this.scene.add(this.bankMeshes);
     await this.frame();
 
     this.progress(0.93, 'Recruiting snowball throwers…');
@@ -164,7 +167,8 @@ class Game {
     this.students = new Students(this, IS_TOUCH ? 22 : 34);
     this.wildcats = new Wildcats(this, 12);
     this.statues = new Statues(this);
-    this.hud = new Hud(this, ground.canvas);
+    this.hud = new Hud(this, this.grounds);
+    this.drinking = new Drinking(this);
     this.setupMeem();
     this.setupHusky();
     try { this.slingshot = new Slingshot(this); } catch (e) { console.error('slingshot failed', e); }
@@ -226,11 +230,13 @@ class Game {
   }
 
   isOnPath(x, z) {
-    const [x0, z0, x1, z1] = this.ground.rect;
-    const i = Math.floor((x - x0) / (x1 - x0) * this.pathW), j = Math.floor((z - z0) / (z1 - z0) * this.pathH);
-    if (i < 0 || j < 0 || i >= this.pathW || j >= this.pathH) return false;
-    const o = (j * this.pathW + i) * 4, d = this.pathData;
-    return d[o] + d[o + 1] + d[o + 2] < 600;
+    for (const { rect: [x0, z0, x1, z1], pw, ph, data: d } of this.grounds) {
+      const i = Math.floor((x - x0) / (x1 - x0) * pw), j = Math.floor((z - z0) / (z1 - z0) * ph);
+      if (i < 0 || j < 0 || i >= pw || j >= ph) continue;
+      const o = (j * pw + i) * 4;
+      return d[o] + d[o + 1] + d[o + 2] < 600;
+    }
+    return false;
   }
   blockedAt(x, z) {
     const tmp = [];
@@ -358,6 +364,7 @@ class Game {
   // ---------------------------------------------------------------- UI
   toTitle() {
     this.state = 'title';
+    this.drinking?.reset();
     document.body.dataset.state = 'title';
     this.input.enabled = false;
     document.exitPointerLock?.();
@@ -415,7 +422,7 @@ class Game {
     [q, hr, ck, wt, se, iv, vo].forEach(el => el.oninput = save);
     // touch buttons
     const tb = (id, code) => { const el = $(id); if (!el) return; el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.input.hold(code, true); }); el.addEventListener('pointerup', () => this.input.hold(code, false)); el.addEventListener('pointercancel', () => this.input.hold(code, false)); };
-    tb('t-jump', 'Space'); tb('t-throw', 'Throw'); tb('t-build', 'KeyB'); tb('t-slide', 'Slide'); tb('t-use', 'KeyE'); tb('t-map', 'KeyM'); tb('t-pause', 'Pause');
+    tb('t-jump', 'Space'); tb('t-throw', 'Throw'); tb('t-build', 'KeyB'); tb('t-slide', 'Slide'); tb('t-use', 'KeyE'); tb('t-map', 'KeyM'); tb('t-pause', 'Pause'); tb('t-drink', 'Drink');
     // build palette
     const pal = $('palette');
     pal.innerHTML = PIECES.map((p, i) => `<button data-i="${i}"><b>${i + 1}</b>${p.label}</button>`).join('');
@@ -477,6 +484,7 @@ class Game {
     if (this.state === 'play') this.updatePlay(dt);
     else if (this.state === 'title') this.updateTitle(dt);
     else if (this.customizing) this.updateCustomizeCam(dt);
+    this.drinking?.filter(this.state === 'play' || this.state === 'paused');
 
     // NPCs and props run everywhere so the title flyover is alive
     this.students.update(dt, this.player);
@@ -502,6 +510,8 @@ class Game {
     this.sun.position.set(fx + sd.x * 400, focus.y + sd.y * 400, fz + sd.z * 400);
     this.sun.shadow.intensity = THREE.MathUtils.smoothstep(sky.sun.y, 0.0, 0.08) * (1 - sky.night * 0.6);
     if (!this.flying) this.trees.update(focus);
+    // snowbank chunks are knee high: past 900 m the haze has them
+    for (const m of this.bankMeshes.children) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(c.center.x - this.camera.position.x, c.center.z - this.camera.position.z) - c.radius < 900; }
     U.uCamPos.value.copy(this.camera.position);
     inp.endFrame();
     this.renderer.render(this.scene, this.camera);
@@ -512,6 +522,8 @@ class Game {
   updatePlay(dt) {
     const inp = this.input, P = this.player;
     if (inp.was('Pause')) { this.pause(); return; }
+    // blacked out: nothing happens until you come to
+    if (this.drinking.update(dt, inp)) { P.updateCamera(this.camera, dt); this.hud.prompt(null); return; }
     // modes
     if (inp.was('KeyB')) { this.building = !this.building; $('palette-wrap').classList.toggle('show', this.building); document.body.classList.toggle('building', this.building); }
     if (inp.was('KeyM')) this.toggleMap();
@@ -552,6 +564,7 @@ class Game {
     this.hud.prompt(this.building ? null : prompt);
     // camera
     P.updateCamera(this.camera, dt);
+    this.drinking.applyCamera(this.camera);
     if (this.shake > 0) { this.shake -= dt; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.4; this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; }
     this.hud.update(performance.now(), P, P.camYaw);
     if (this.mapOpen) this.hud.drawFullMap(P);
